@@ -1,0 +1,12 @@
+"""Data plots in plain journal style (matplotlib). figure size in slide pixels, so a plot drops onto the slide at 1:1 and its text matches the slide text.
+Labels are English in Times New Roman; the numbered Chinese caption is live text on the slide, not part of the picture."""
+import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt; from matplotlib import font_manager
+SERIF = next((n for n in ("Times New Roman", "Liberation Serif", "Tinos") if n in {f.name for f in font_manager.fontManager.ttflist}), "DejaVu Serif")
+B, O, G, R, K = "#4C72B0", "#DD8452", "#55A868", "#C44E52", "#8C8C8C"  # blue main, orange contrast, green third, red ours or warning, gray baseline
+EDGE = dict(edgecolor="#222222", linewidth=.9)
+plt.rcParams.update({"font.family": SERIF, "mathtext.fontset": "stix", "font.size": 16.5, "axes.labelsize": 17, "legend.fontsize": 15.5, "legend.frameon": False,
+    "axes.linewidth": 1.1, "xtick.direction": "in", "ytick.direction": "in", "xtick.major.size": 5, "ytick.major.size": 5, "axes.axisbelow": True, "hatch.linewidth": .8})
+def fig(w, h, *a, **k): return plt.subplots(*a, figsize=(w / 100, h / 100), layout="constrained", **k)
+def clean(ax): ax.spines[["top", "right"]].set_visible(False)
+def bar_labels(ax, bars, fmt="{:.1f}", dy=1.0): [ax.text(b.get_x() + b.get_width() / 2, b.get_height() + dy, fmt.format(b.get_height()), ha="center", va="bottom", fontsize=14.5) for b in bars]
+def save(f, path): f.savefig(path, dpi=250, facecolor="white"); plt.close(f)
