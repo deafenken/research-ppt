@@ -1,41 +1,51 @@
-"""Flat block diagrams in the style of a paper: pastel fills, thin outlines, right-angle arrows, no gradients, no icons.
-Line work goes into one picture; every label is placed on top as live text, so it can be edited in PowerPoint.
-Colour keys for boxes: b image side / o text side / g signals / p learned modules / r outputs / y inputs and tests / k neutral. Dashed = planned, not done yet."""
+"""Flat block diagrams in the style of a paper: pale fills, thin outlines, right-angle arrows, no gradients, no icons.
+Everything becomes one group of native shapes: in PowerPoint or WPS the user can edit the words, drag a box or an arrow, or move the whole figure.
+Colour keys for boxes: b main input side / o second input side / g signals / p learned modules / r outputs / y inputs and tests / k neutral. With a main colour other than the standard blue they become two: main colour (own work: b g p r) and gray (o y k)."""
 import math, random
-GRY = "#5B6780"
-def mix(a, b, t): p, q = [int(a[i:i+2], 16) for i in (1, 3, 5)], [int(b[i:i+2], 16) for i in (1, 3, 5)]; return "#" + "".join(f"{round(u + (v - u) * t):02X}" for u, v in zip(p, q))
-f = lambda v: f"{v:.1f}".rstrip("0").rstrip(".")
-INK = "#222B3A"; C = dict(b=("#DAE8FC", "#6C8EBF"), o=("#FFE6CC", "#D79B00"), g=("#D5E8D4", "#6FA35F"), r=("#F8CECC", "#B85450"), p=("#E1D5E7", "#9673A6"), y=("#FFF2CC", "#C9A93C"), k=("#F2F3F5", "#8A919C"), w=("#FFFFFF", "#5B6472")); BD, OD, RD, GD = "#2F5597", "#B45F06", "#B02A25", "#3B7A2F"
+from deck_kit import Slide, width
+from theme import *
+BD, OD, RD, GD = "@bd", "@od", "@rd", "@gd"  # line and text colours that go with the boxes
 class Fig:
-    """fig = Fig(slide, x, y, w, h, "alt text"); draw with slide coordinates; finish with fig.done()"""
-    def __init__(a, s, x, y, w, h, aria): a.x, a.y, a.w, a.h, a.aria, a.e = x, y, w, h, aria, []; a.s, a.L, a.I = s, [], []
-    # primitives
-    def svg(s, inline=True):
-        a = f'width="{s.w}" height="{s.h}" viewBox="{s.x} {s.y} {s.w} {s.h}"'
-        return f'<svg xmlns="http://www.w3.org/2000/svg" {a}>{"".join(s.e)}</svg>'
-    def a(s, t): s.e.append(t); return s
-    def path(s, d, st="none", w=2, fill="none", o=1, dash=None, cap="round"): return s.a(f'<path d="{d}" fill="{fill}" stroke="{st}" stroke-width="{f(w)}" stroke-linecap="{cap}" stroke-linejoin="round"' + (f' opacity="{o}"' if o != 1 else "") + (f' stroke-dasharray="{dash}"' if dash else "") + "/>")
-    def poly(s, P, fill, st="none", w=1, o=1): return s.path("M" + " L".join(f"{f(x)} {f(y)}" for x, y in P) + " Z", st, w, fill, o)
-    def line(s, x1, y1, x2, y2, st=GRY, w=2, o=1, dash=None): return s.path(f"M{f(x1)} {f(y1)} L{f(x2)} {f(y2)}", st, w, "none", o, dash)
-    def rect(s, x, y, w, h, fill, r=0, st="none", sw=1, o=1): return s.a(f'<rect x="{f(x)}" y="{f(y)}" width="{f(w)}" height="{f(h)}" rx="{f(r)}" fill="{fill}" stroke="{st}" stroke-width="{sw}"' + (f' opacity="{o}"' if o != 1 else "") + "/>")
-    def dot(s, x, y, r, fill, st="none", sw=1, o=1): return s.a(f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(r)}" fill="{fill}" stroke="{st}" stroke-width="{sw}"' + (f' opacity="{o}"' if o != 1 else "") + "/>")
-    def ell(s, x, y, a, b, fill, st="none", sw=1, o=1, dash=None): return s.a(f'<ellipse cx="{f(x)}" cy="{f(y)}" rx="{f(a)}" ry="{f(b)}" fill="{fill}" stroke="{st}" stroke-width="{sw}" opacity="{o}"' + (f' stroke-dasharray="{dash}"' if dash else "") + "/>")
-    def head(s, x, y, ang, c, k=12): return s.poly([(x, y), (x - k * math.cos(ang - .42), y - k * math.sin(ang - .42)), (x - k * .72 * math.cos(ang), y - k * .72 * math.sin(ang)), (x - k * math.cos(ang + .42), y - k * math.sin(ang + .42))], c)
-    # parts: t label, bx box, fr module frame, trap encoder, vec feature vector, el right-angle arrow, im photo, mark tick or cross
-    def t(a, x, y, t, size=23, al="center", color=INK, bold=False, **k): a.L.append((x, y, t, dict(size=size, al=al, color=color, bold=bold, **k))); return a
-    def bx(a, x, y, w, h, t=None, c="b", size=23, dash=False, r=5, bold=False, color=INK, lw=1.8):
-        F, S = C[c]; a.path(f"M{x + r} {y} h{w - 2 * r} a{r} {r} 0 0 1 {r} {r} v{h - 2 * r} a{r} {r} 0 0 1 -{r} {r} h{-(w - 2 * r)} a{r} {r} 0 0 1 -{r} -{r} v{-(h - 2 * r)} a{r} {r} 0 0 1 {r} -{r} Z", S, lw, F, 1, "7 5" if dash else None); return a.t(x + w / 2, y + h / 2, t, size, bold=bold, color=color) if t else a
-    def fr(a, x, y, w, h, t, color="#8FA3C4", size=23, dash=False): a.path(f"M{x} {y} h{w} v{h} h{-w} Z", color, 1.6, "#F7F9FC", 1, "9 6" if dash else None); return a.t(x + w / 2, y + 24, t, size, color=color if dash else BD, bold=True)
-    def trap(a, x, y, w, h, t, c="b", size=22): F, S = C[c]; a.poly([(x, y), (x + w, y + h * .16), (x + w, y + h * .84), (x, y + h)], F, S, 1.8); return a.t(x + w / 2, y + h / 2, t, size)
-    def vec(a, x, y, n, cw, ch, c, seed=0):
-        R = random.Random(seed); F, S = C[c]
-        for i in range(n): a.rect(x, y + i * ch, cw, ch, mix("#FFFFFF", S, .12 + .6 * R.random()), 0, S, 1.1)
+    """fig = Fig(slide, x, y, w, h, "图3 总体框架"); draw with slide coordinates; finish with fig.done()"""
+    def __init__(a, s, x, y, w, h, name): a.s, a.x, a.y, a.w, a.h, a.name = s, x, y, w, h, name; a.o = Slide(); a.B, a.L, a.P = [], [], []
+    # simple shapes
+    def poly(a, P, fill=None, st="@sk", w=1.6, t=None, size=26, dash=False): a.o._("poly", P=P, close=True, fill=fill, line=st, lw=w, dash=dash, t=[t] if t else None, size=size, color=INK, bold=False, al="center", lh=1.2, pad=(2, 4)); a.P += P; return a
+    def line(a, P, color="@sk", w=2, dash=False):
+        if len(P) == 2: a.o.con(*P[0], *P[1], color=color, w=w, head="none", dash=dash)
+        else: a.o._("poly", P=P, close=False, fill=None, line=color, lw=w, dash=dash)
+        a.P += P; return a
+    def rect(a, x, y, w, h, fill, st=None, sw=1): a.o.box(x, y, w, h, fill=fill, line=st, lw=sw); a.P += [(x, y), (x + w, y + h)]; return a
+    def dot(a, x, y, r, fill): a.o.shp("dot", x - r, y - r, 2 * r, 2 * r, fill=fill); return a
+    # parts
+    def t(a, x, y, t, size=26, al="center", color=INK, bold=False): a.o.lab(x, y, t, size=size, al=al, color=color, bold=bold); a.L.append(size); a.P.append((x, y)); return a
+    def bx(a, x, y, w, h, t=None, c="b", size=26, dash=False, r=5, bold=False, color=INK, lw=1.8):
+        """rounded box with its text inside"""
+        a.o.box(x, y, w, h, t, size=size, fill="@f" + c, line="@s" + c, lw=lw, dash=dash, r=r, bold=bold, color=color, al="center", pad=(2, 6), lh=1.18); a.P += [(x, y), (x + w, y + h)]; a.B.append((x, y, w, h, t or "")); a.L.append(size)
+        if t and width(t, size, bold) > w - 10: print("[图] %s：“%s”比方框宽，加宽方框或换行" % (a.name, t.replace("\n", " ")[:24]))
         return a
-    def el(a, P, color=INK, w=2.1, dash=None, head=True):
-        Q = list(P); (x1, y1), (x2, y2) = Q[-2:]; an = math.atan2(y2 - y1, x2 - x1)
-        if head: Q[-1] = (x2 - 8 * math.cos(an), y2 - 8 * math.sin(an))
-        a.path("M" + " L".join(f"{f(x)} {f(y)}" for x, y in Q), color, w, "none", 1, dash, "butt"); return a.head(x2, y2, an, color, 13) if head else a
-    def im(a, x, y, w, h, name, alt, c="#5B6472"): a.rect(x - 1.5, y - 1.5, w + 3, h + 3, "#FFFFFF", 0, c, 2); a.I.append((x, y, w, h, name, alt)); return a
+    def fr(a, x, y, w, h, t, color=None, size=26, dash=False):
+        """module frame with a title. dash=True only for work that is planned and not done"""
+        a.o.box(x, y, w, h, fill="@framebg", line=color or "@frame", lw=1.6, dash=dash); a.P += [(x, y), (x + w, y + h)]; return a.t(x + w / 2, y + size, t, size, color=color or BD, bold=True)
+    def trap(a, x, y, w, h, t, c="b", size=26): a.B.append((x, y, w, h, t)); a.L.append(size); return a.poly([(x, y), (x + w, y + h * .16), (x + w, y + h * .84), (x, y + h)], "@f" + c, "@s" + c, 1.8, t, size)
+    def vec(a, x, y, n, cw, ch, c="b", seed=0):
+        R = random.Random(seed); g = Slide()
+        for i in range(n): g.box(x, y + i * ch, cw, ch, fill=mix("#FFFFFF", hx("@s" + c), .12 + .6 * R.random()), line="@s" + c, lw=1.1)
+        a.o._("group", ops=g.ops, name="feature vector"); a.P += [(x, y), (x + cw, y + n * ch)]; return a
+    def el(a, P, color=INK, w=2.1, dash=False, head=True):
+        """arrow through the points of P; use horizontal and vertical pieces"""
+        if len(P) == 2: a.o.con(*P[0], *P[1], color=color, w=w, head="end" if head else "none", dash=dash)
+        else: a.o._("poly", P=P, close=False, fill=None, line=color, lw=w, dash=dash, arrow=head)
+        for (x1, y1), (x2, y2) in zip(P, P[1:]):
+            for x, y, bw, bh, t in a.B:
+                if min(x1, x2) < x + bw - 6 and max(x1, x2) > x + 6 and min(y1, y2) < y + bh - 6 and max(y1, y2) > y + 6: print("[图] %s：箭头穿过方框“%s”" % (a.name, t.replace("\n", " ")[:24]))
+        a.P += P; return a
+    def im(a, x, y, w, h, name, alt, c="@sw"): a.o.img(x, y, w, h, name, alt, crop=True).box(x, y, w, h, line=c, lw=2); a.P += [(x, y), (x + w, y + h)]; return a
     def mark(a, x, y, ok, r=11):
-        return a.path(f"M{x - r} {y} L{x - r * .3} {y + r * .7} L{x + r} {y - r * .8}", GD, 4) if ok else a.path(f"M{x - r * .8} {y - r * .8} L{x + r * .8} {y + r * .8} M{x + r * .8} {y - r * .8} L{x - r * .8} {y + r * .8}", RD, 4)
-    def done(a): a.s.art(a); [a.s.img(*i) for i in a.I]; [a.s.lab(x, y, t, **k) for x, y, t, k in a.L]; return a.s
+        if ok: return a.line([(x - r, y), (x - r * .3, y + r * .7), (x + r, y - r * .8)], GD, 4)
+        k = r * .8; return a.line([(x - k, y - k), (x + k, y + k)], RD, 4).line([(x + k, y - k), (x - k, y + k)], RD, 4)
+    def done(a):
+        X, Y = zip(*a.P); u, v = (max(X) - min(X)) / a.w, (max(Y) - min(Y)) / a.h
+        if u < .8 or v < .75: print("[图] %s：只占图框的 %d%% × %d%%，把图放大或缩小图框" % (a.name, u * 100, v * 100))
+        if min(X) < a.x - 1 or min(Y) < a.y - 1 or max(X) > a.x + a.w + 1 or max(Y) > a.y + a.h + 1: print("[图] %s：有内容超出图框" % a.name)
+        if a.L and min(a.L) < 24: print("[图] %s：最小字号 %g（%g 磅），投影时看不清，不要低于 24" % (a.name, min(a.L), min(a.L) / 2))
+        a.s._("group", ops=a.o.ops, name=a.name); return a.s
