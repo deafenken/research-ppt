@@ -12,7 +12,8 @@ def hue(c): return colorsys.rgb_to_hls(*[int(c[i:i + 2], 16) / 255 for i in (1, 
 T = {}
 def hx(c): return T.get(c, c)
 MAIN, ACCENT, LINE, LIGHT, PALE, HL, RED = "@main", "@accent", "@line", "@light", "@pale", "@hl", "@key"  # RED: key words and warnings
-ORANGE, INK, GRAY, WHITE = "#C65300", "#14182B", "#4C566B", "#FFFFFF"
+INK, GRAY, RULE, CAPTION = "@ink", "@gray", "@rule", "@cap"  # neutral; without a blue tint when the main colour is not blue
+ORANGE, WHITE = "#C65300", "#FFFFFF"
 DEFAULT = "#0A1C9A"
 def use(main=DEFAULT, accent=None, figures=None):
     """figures: "color" (default with the blue main colour) or "two" (default with any other main colour, so that the box colours do not clash with it)"""
@@ -23,13 +24,14 @@ def use(main=DEFAULT, accent=None, figures=None):
     T.update({"@main": main, "@accent": accent or ("#1F5FE0" if blue else m(.05)), "@line": "#86A9E6" if blue else m(.52), "@light": "#DCE8FB" if blue else m(.86), "@pale": "#F1F5FD" if blue else m(.945), "@hl": "#CFE0FD" if blue else m(.78),
         "@mark": "#9DB8F2" if blue else m(.6), "@key": ORANGE if red else "#C00000", "@band0": "#CBD9FA" if blue else m(.80), "@band1": "#EEF4FE" if blue else m(.94), "@foot0": "#C3D3F8" if blue else m(.77), "@foot1": "#E9F1FE" if blue else m(.92)})
     for i, (c, t) in enumerate(zip(("#CFE0F8", "#EAF4FD", "#F7FBFF", "#DEE8FB", "#C9D9F6"), (.86, .93, .985, .92, .85))): T["@bg%d" % i] = c if blue else m(t)
-    box = dict(b=("#DAE8FC", "#6C8EBF"), o=("#FFE6CC", "#D79B00"), g=("#D5E8D4", "#6FA35F"), r=("#F8CECC", "#B85450"), p=("#E1D5E7", "#9673A6"), y=("#FFF2CC", "#C9A93C"), k=("#F2F3F5", "#8A919C"), w=("#FFFFFF", "#5B6472"))
+    T.update({"@ink": "#14182B", "@gray": "#4C566B", "@rule": "#A7AFBD", "@cap": "#2B3448"} if blue else {"@ink": "#1C1C1C", "@gray": "#555555", "@rule": "#ADADAD", "@cap": "#333333"})
+    box = dict(b=("#DAE8FC", "#6C8EBF"), o=("#FFE6CC", "#D79B00"), g=("#D5E8D4", "#6FA35F"), r=("#F8CECC", "#B85450"), p=("#E1D5E7", "#9673A6"), y=("#FFF2CC", "#C9A93C"), k=("#F2F3F5", "#8A919C") if blue else ("#F2F2F2", "#8C8C8C"), w=("#FFFFFF", "#5B6472" if blue else "#5E5E5E"))
     own = (m(.80), m(.12)); two = figures == "two"
     if not blue: box["b"] = own
     if two: box.update({k: own for k in "bgpr"}); box.update({k: box["k"] for k in "oy"})
     for k, (f, s) in box.items(): T["@f" + k], T["@s" + k] = f, s
     T.update({"@frame": "#8FA3C4" if blue else m(.5), "@framebg": "#F7F9FC" if blue else m(.965), "@bd": "#2F5597" if blue else main, "@od": GRAY if two else "#B45F06", "@rd": "#B02A25", "@gd": main if two else "#3B7A2F"})
-    T.update({"@p1": "#4C72B0" if blue else main, "@p2": "#A9AFAD" if two else "#DD8452", "@p3": m(.5) if two else "#55A868", "@p4": "#C44E52", "@p5": "#8C8C8C"})
+    T.update({"@p1": "#4C72B0" if blue else main, "@p2": "#8F8F8F" if two else "#DD8452", "@p3": m(.5) if two else "#55A868", "@p4": T["@key"], "@p5": "#8C8C8C", "@q1": "#4F4F4F" if two else "#DD8452", "@q2": "#8F8F8F" if two else "#55A868", "@q3": "#BDBDBD" if two else "#8C8C8C"})
     if "matplotlib.colors" in sys.modules:
         d = sys.modules["matplotlib.colors"].get_named_colors_mapping()
         for k, v in T.items(): d[k] = v

@@ -46,12 +46,12 @@ class Slide:
     # ---- page parts
     def head(s, no, title, en):
         s.box(58, 30, 46, 46, fill=MAIN).box(90, 58, 26, 26, fill="@mark").box(140, 14, 1080, 88, ("%s %s" % (no, title)).strip(), size=58, color=MAIN, bold=True, pad=(0, 0), tag="h2")
-        return s.box(1220, 38, 642, 54, "<i>%s</i>" % en, size=30, color=GRAY, al="right", pad=(0, 0)).box(0, 110, 220, 7, fill=MAIN).box(238, 110, 1682, 7, fill="#A7AFBD")
+        return s.box(1220, 38, 642, 54, "<i>%s</i>" % en, size=30, color=GRAY, al="right", pad=(0, 0)).box(0, 110, 220, 7, fill=MAIN).box(238, 110, 1682, 7, fill=RULE)
     def band(s, tag, t, y=134): return s.box(58, y, 1804, 76, fill=LIGHT, line=LINE, grad=("@band0", "@band1")).shp("tag", 58, y, 240, 76, MAIN, tag, 36).box(318, y, 1530, 76, t, size=35, bold=True, pad=(0, 0))
     def card(s, x, y, w, h, c=None): s.box(x, y, w, h, fill=WHITE, line=LINE, shadow=True); return s.cap(x, y + h - 40, w, c) if c else s
     def cap(s, x, y, w, t):
         if width(t, 24) > w * .97: print("[图题] “%s…”一行放不下，缩短它，细节写到底部来源行" % t[:16])
-        return s.box(x, y, w, 34, t, size=24, color="#2B3448", al="center", pad=(0, 0), lh=1.2)
+        return s.box(x, y, w, 34, t, size=24, color=CAPTION, al="center", pad=(0, 0), lh=1.2)
     def foot(s, t, src=None):
         s.box(58, 954, 1804, 64, t, size=33, bold=True, color=MAIN, al="center", fill=LIGHT, grad=("@foot0", "@foot1"), pad=(0, 20))
         return s.box(58, 1026, 1690, 36, src, size=24, color=GRAY, pad=(0, 0), lh=1.2) if src else s
@@ -59,6 +59,11 @@ class Slide:
     def bullets(s, x, y, w, h, title, items, size=28, gap=14, hf=MAIN):
         """panel with a coloured header and 2-4 short bullets"""
         return s.panel(x, y, w, h, title, hf=hf).box(x, y + 52, w, h - 54, items, size=size, gap=gap, bul=True, pad=(6, 22), lh=1.36)
+    def big(s, x, y, w, h, value, unit="", note="", color=MAIN, size=110):
+        """one number that deserves the space: large value, unit under it, small note at the bottom. Use it in a card or panel instead of a chart with one bar"""
+        n = h * .16 if note else 0; k = h * .2 if unit else 0; size = min(size, (h - n - k) / 1.15, w * .92 / max(width(value, 1), .5)); s.box(x, y, w, h - n - k, value, size=round(size), bold=True, color=color, al="center", pad=(0, 0), lh=1.1)
+        if unit: s.box(x, y + h - n - k, w, k, unit, size=30, al="center", pad=(0, 6), lh=1.2)
+        return s.box(x, y + h - n, w, n, note, size=25, color=GRAY, al="center", pad=(0, 8), lh=1.2) if note else s
 KIND = {"tag": M.PENTAGON, "chev": M.CHEVRON, "tri": M.FLOWCHART_MERGE, "lr": M.LEFT_RIGHT_ARROW, "right": M.RIGHT_ARROW, "left": M.LEFT_ARROW, "down": M.DOWN_ARROW, "dot": M.OVAL}
 def X(s): return etree.fromstring('<r xmlns:a="%s">%s</r>' % (A, s))[0]
 def rgb(c): return '<a:srgbClr val="%s"/>' % hx(c)[1:]

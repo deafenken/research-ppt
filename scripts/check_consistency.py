@@ -4,6 +4,7 @@
 5. --data: where each decimal on the slides comes from: a value of the table, or a difference of two values; numbers without a source are listed
 It compares wording around numbers, not meaning. Contradictions in words ("scored once" / "compared again") and different names for one thing must be read by eye."""
 import csv, os, re, sys
+sys.dont_write_bytecode = True  # keep the skill folder clean
 from pptx import Presentation
 from check_deck import walk
 from speech_time import HEAD
@@ -44,7 +45,7 @@ def sums(text, place):
         for q in n:
             if q[1] == "点" and len(V) > 1 and not any(abs(abs(a - b) - q[0]) < .051 for i, a in enumerate(V) for b in V[i + 1:]): o.append("%s“%s”：句中的数是 %s，减不出 %g" % (place, l.strip()[-44:], "、".join("%g" % v for v in V), q[0]))
     return o
-def spans(t): return sorted({"%s个月" % m for m in re.findall(r"(?<![\d.])(\d+)\s*个月", t)}), sorted({"%s–%s月" % m for m in re.findall(r"(?<!\d)(\d{1,2})\s*月?\s*(?:[-–—~～至到])\s*(?:\d{4}\s*年)?\s*(\d{1,2})\s*月", t)}, key=lambda q: [int(v) for v in re.findall(r"\d+", q)])
+def spans(t): return sorted({"%s个月" % m for m in re.findall(r"(?<![\d.])(\d+)\s*个月", t)}) + sorted({"%s分钟" % m for m in re.findall(r"(?:时间|时长|限时|汇报|答辩|讲)[^\n。]{0,8}?(\d+)\s*分钟", t)}), sorted({"%s–%s月" % m for m in re.findall(r"(?<!\d)(\d{1,2})\s*月?\s*(?:[-–—~～至到])\s*(?:\d{4}\s*年)?\s*(\d{1,2})\s*月", t)}, key=lambda q: [int(v) for v in re.findall(r"\d+", q)])
 def table(f):
     with open(f, encoding="utf-8-sig") as h: R = [r for r in csv.reader(h) if r]
     o = []
@@ -62,13 +63,14 @@ def source(v, dp, T, near):
         for r in R:
             for x, k, c in r:
                 if abs(x - v) < e or abs(x * 100 - v) < e: return True, ""
-        L = [q for r in R for q in r if not re.search("ci|low|high|std|区间|标准差", q[2], re.I)]
+        whole = {c for c in {q[2] for r in R for q in r} if all(q[0] == int(q[0]) for r in R for q in r if q[2] == c)}  # columns of counts, such as the number of samples
+        L = [q for r in R for q in r if q[2] not in whole and not re.search("ci|low|high|std|区间|标准差", q[2], re.I)]
         for a in range(len(L)):
             for b in range(a + 1, len(L)):
                 x, y = L[a], L[b]
                 if (x[1] == y[1] or x[2] == y[2]) and abs(abs(x[0] - y[0]) - v) < e:
                     if x[0] < y[0]: x, y = y, x
-                    o.append((sum(w in near for w in re.findall(r"[\u4e00-\u9fff]{2,}|[A-Za-z0-9]{2,}", " ".join(x[1:] + y[1:]))) + (x[1] == y[1]) * .5, "%g − %g（%s）" % (x[0], y[0], "%s：%s / %s" % (x[1], x[2], y[2]) if x[1] == y[1] else "%s / %s" % (x[1], y[1]))))
+                    o.append((sum(w in near for w in re.findall(r"[\u4e00-\u9fff]{2,}|[A-Za-z0-9]{2,}", " ".join(x[1:] + y[1:]))) + (x[1] == y[1]) * 1.5, "%g − %g（%s）" % (x[0], y[0], "%s：%s / %s" % (x[1], x[2], y[2]) if x[1] == y[1] else "%s / %s" % (x[1], y[1]))))
     o.sort(key=lambda q: -q[0]); return False, "；或 ".join(q[1] for q in o[:2])
 def main(a):
     both = "--both" in a; a = [q for q in a if q != "--both"]; data = a[a.index("--data") + 1:] if "--data" in a else []; files = a[1:a.index("--data")] if data else a[1:]
@@ -83,7 +85,7 @@ def main(a):
     if meta and squash(meta) != squash(title[0]): print("    ！文件属性里的标题是“%s”，和封面不同" % meta)
     print("2 时长和月份")
     for i, B, _ in P:
-        d, r = spans("\n".join(B)); m = sorted({int(q[:-1]) for q in map(squash, B) if re.fullmatch(r"\d{1,2}月", q)}); bad = len(m) > 2 and [q for q in d if int(q[:-2]) >= 3 and int(q[:-2]) != len(m)]
+        d, r = spans("\n".join(B)); m = sorted({int(q[:-1]) for q in map(squash, B) if re.fullmatch(r"\d{1,2}月", q)}); bad = len(m) > 2 and [q for q in d if q.endswith("月") and int(q[:-2]) >= 3 and int(q[:-2]) != len(m)]
         if d or r or len(m) > 2: print("    %sPPT 第%d页：%s" % ("！" if bad else "", i, "、".join(d + r + (["月份表头 %d–%d月，共 %d 个" % (m[0], m[-1], len(m))] if len(m) > 2 else [])) + ("  ← 文字和表头对不上" if bad else "")))
     for f, t, _ in C: d, r = spans(t); print("    %s：%s" % (f, "、".join(d + r) or "没有写"))
     print("3 说法相同、数字不同"); k = 0; seen = set()
@@ -91,7 +93,7 @@ def main(a):
         for v, un, w, pl, sn in src:
             if len(re.sub(r"[\d.+\-−–□]", "", w)) < 4: continue
             S = [q for q in N if q[2][-5:] == w[-5:] and q[1] == un and (q[3] != pl)]
-            if S and all(q[0] != v for q in S) and not any(q[0] == v and q[1] == un and q[2][-4:] == w[-4:] for q in N if q[3] != pl) and (key := tuple(sorted([(pl, v), (S[0][3], S[0][0])]))) not in seen: seen.add(key); k += 1; print("    ！%s“%s” ↔ %s“%s”" % (pl, sn, S[0][3], S[0][4]))
+            if S and all(q[0] != v for q in S) and not any(q[0] == v and q[1] == un and q[2][-4:] == w[-4:] for q in N if q[3] != pl) and (key := tuple(sorted([(pl, v), (S[0][3], S[0][0])]))) not in seen: seen.add(key); k += 1; print("    ！%s“%s” ↔ %s“%s”%s" % (pl, sn, S[0][3], S[0][4], "（%g 在 PPT 别处出现过，看条件是否不同）" % v if any(abs(q[0]) == v for q in N) and pl != S[0][3] and not pl.startswith("PPT") else ""))
     for q in [q for i, B, _ in P for b in B for q in sums(b, "PPT 第%d页" % i)] + [q for f, t, _ in C for q in sums(re.sub(r"【[^】]*】", "", t), f)]: k += 1; print("    ！" + q)
     if not k: print("    没有发现")
     V = {abs(q[0]) for q in N}

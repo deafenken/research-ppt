@@ -1,5 +1,5 @@
 """python3 check_deck.py deck.pptx     -> per page: counts, and layout problems worth looking at
-Finds: text larger than its box, tables that grow over what is below them, objects on top of text, overlapping boxes, objects off the page, cut plots, small text, open [placeholders], wrong fonts.
+Finds: text larger than its box, tables that grow over what is below them, objects on top of text, overlapping boxes, objects off the page, cut plots, small text, last lines of one or two characters, open [placeholders], wrong fonts.
 Sizes are estimates, so look at the preview before you change something; and a clean result does not replace looking at every page. Numbers and titles: check_consistency.py."""
 import re, sys
 from pptx import Presentation
@@ -16,6 +16,13 @@ def walk(shapes, m=(1, 0, 1, 0), g=""):
             c = sh._element.grpSpPr.find(qn("a:xfrm")); o, e = c.find(qn("a:chOff")), c.find(qn("a:chExt")); ow, oh = int(e.get("cx")) or 1, int(e.get("cy")) or 1; kx, ky = w / ow, h / oh
             for q in walk(sh.shapes, (m[0] * kx, m[1] + m[0] * (x - int(o.get("x")) * kx), m[2] * ky, m[3] + m[2] * (y - int(o.get("y")) * ky)), g or str(sh.shape_id)): yield q
         else: yield sh, X, g
+def orphan(tf, W):
+    """paragraph whose last line probably holds one or two characters only"""
+    for p in tf.paragraphs:
+        s = [r.font.size.pt for r in p.runs if r.font.size]; e = p._p.find(qn("a:pPr")); w = W - (int(e.get("marL", 0)) / 12700 if e is not None else 0)
+        for l in p.text.replace("\x0b", "\n").split("\n") if s and w > 0 else ():
+            n = wide(l) * max(s); k = int(n // w)
+            if CN.search(l) and 1 <= k <= 3 and 0 < n - k * w * .985 < 2.3 * max(s): return l.strip()
 def frame(tf, W, dflt=None):
     """(estimated width, height, known) of a text frame in pt; W: width for wrapping, None = no wrapping"""
     w = h = 0; known = True
@@ -53,6 +60,8 @@ def check(path):
                     for j, c in enumerate(ro.cells):
                         if c.is_spanned: continue
                         F.append(c.text_frame); it["t"] += c.text + "\n"; k = c.span_width if c.is_merge_origin else 1
+                        o = orphan(c.text_frame, sum(cw[j:j + k]) - (c.margin_left + c.margin_right) / 12700)
+                        if o: msg.append("末行可能只剩一两个字：表格“…%s”" % o[-14:])
                         if c.text.strip() and not (c.is_merge_origin and c.span_height > 1): n = max(n, frame(c.text_frame, sum(cw[j:j + k]) - (c.margin_left + c.margin_right) / 12700)[1] + (c.margin_top + c.margin_bottom) / 12700)
                     hh += n
                 hh *= 12700 / u; grow = hh - r[3]
@@ -63,6 +72,8 @@ def check(path):
                     F = [tf]; it["t"] = tf.text; b = tf._txBody.find(qn("a:bodyPr")); L, R, U, D = [int(b.get(k, d)) / 12700 for k, d in (("lIns", 91440), ("rIns", 91440), ("tIns", 45720), ("bIns", 45720))]; W0 = X[2] / 12700 - L - R; free = b.get("wrap") == "none"; w, h, known = frame(tf, None if free else W0)
                     k = 12700 / u; w, h = w * k, h * k; al = [p._p.find(qn("a:pPr")).get("algn", "l") if p._p.find(qn("a:pPr")) is not None else "l" for p in tf.paragraphs][0]; an = b.get("anchor", "t"); x = r[0] + L * k if al not in ("ctr", "r") else r[0] + (r[2] - w) / 2 if al == "ctr" else r[0] + r[2] - R * k - w; y = r[1] + U * k if an == "t" else r[1] + (r[3] - h) / 2 if an == "ctr" else r[1] + r[3] - D * k - h
                     it["tr"] = (x, y, w, h); it["free"] = free or not (it["solid"]); fit = b.find(qn("a:spAutoFit")) is not None or b.find(qn("a:normAutofit")) is not None
+                    o = None if free else orphan(tf, W0)
+                    if o: msg.append("末行可能只剩一两个字：“…%s”" % o[-14:])
                     if known and not free and not fit and h > r[3] * 1.03 + 2: msg.append("文字超出方框“%s”（约高出 %d）" % (tf.text.strip()[:14].replace("\n", " "), h - r[3]))
             big = r[2] > 30 and r[3] > 30
             if (it["t"].strip() or it["solid"]) and big and (r[0] < -6 or r[1] < -6 or r[0] + r[2] > 1926 or r[1] + r[3] > H + 6): msg.append("超出页面：%s“%s”" % (it["kind"] or "方框", it["t"].strip()[:14].replace("\n", " ")))

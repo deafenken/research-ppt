@@ -12,6 +12,7 @@ In a script:
     ed.save("用户的_改第4页.pptx")               # writes only the changed pages and prints the comparison
 Do not save such a deck with python-pptx itself: opening and saving rewrites most files inside, on pages nobody asked to change."""
 import posixpath, re, sys, zipfile
+sys.dont_write_bytecode = True  # keep the skill folder clean
 import deck_kit
 from deck_kit import *
 from figure_kit import *
