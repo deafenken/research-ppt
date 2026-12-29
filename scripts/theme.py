@@ -3,14 +3,18 @@
     use("#0F4C3A")                    # main colour of the school; every page part, diagram and plot follows
     use("#0F4C3A", figures="color")   # pale box colours of several hues instead of main colour + gray
 Colours are kept as names ("@main") and turned into hex when the file is written, so one call is enough."""
-import colorsys, sys
+import colorsys, re, sys
 def mix(a, b, t):
     p, q = [[int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in (a, b)]
     return "#" + "".join("%02X" % round(u + (v - u) * t) for u, v in zip(p, q))
 def lum(c): v = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]; v = [x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in v]; return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]
 def hue(c): return colorsys.rgb_to_hls(*[int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)])[0]
 T = {}
-def hx(c): return T.get(c, c)
+def hx(c):
+    """name -> "#RRGGBB"; stops at anything PowerPoint would not accept"""
+    while c in T: c = T[c]
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", c): raise ValueError("颜色 %r 无效，请写成 #RRGGBB 或 theme.py 里的名字" % (c,))
+    return c
 MAIN, ACCENT, LINE, LIGHT, PALE, HL, RED = "@main", "@accent", "@line", "@light", "@pale", "@hl", "@key"  # RED: key words and warnings
 INK, GRAY, RULE, CAPTION = "@ink", "@gray", "@rule", "@cap"  # neutral; without a blue tint when the main colour is not blue
 ORANGE, WHITE = "#C65300", "#FFFFFF"
@@ -34,5 +38,5 @@ def use(main=DEFAULT, accent=None, figures=None):
     T.update({"@p1": "#4C72B0" if blue else main, "@p2": "#8F8F8F" if two else "#DD8452", "@p3": m(.5) if two else "#55A868", "@p4": T["@key"], "@p5": "#8C8C8C", "@q1": "#4F4F4F" if two else "#DD8452", "@q2": "#8F8F8F" if two else "#55A868", "@q3": "#BDBDBD" if two else "#8C8C8C"})
     if "matplotlib.colors" in sys.modules:
         d = sys.modules["matplotlib.colors"].get_named_colors_mapping()
-        for k, v in T.items(): d[k] = v
+        for k in T: d[k] = hx(k)
 use()

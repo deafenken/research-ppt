@@ -7,7 +7,7 @@ import theme
 SERIF = next((n for n in ("Times New Roman", "Liberation Serif", "Tinos") if n in {f.name for f in font_manager.fontManager.ttflist}), "DejaVu Serif")
 B, O, G, R, K = "@p1", "@p2", "@p3", "@p4", "@p5"  # B our method, O the method compared with, G a second result of ours, R warning, K the only baseline
 BASES = [dict(color="@q1", marker="s", ls="--"), dict(color="@q2", marker="D", ls="-."), dict(color="@q3", marker="^", ls=":")]  # several baselines: ax.plot(x, y, **BASES[i]); readable in black and white
-for k, v in theme.T.items(): matplotlib.colors.get_named_colors_mapping()[k] = v
+for k in theme.T: matplotlib.colors.get_named_colors_mapping()[k] = theme.hx(k)
 EDGE = dict(edgecolor="#222222", linewidth=.9)
 plt.rcParams.update({"font.family": SERIF, "mathtext.fontset": "stix", "font.size": 17, "axes.labelsize": 18, "legend.fontsize": 16, "legend.frameon": False,
     "axes.linewidth": 1.1, "xtick.direction": "in", "ytick.direction": "in", "xtick.major.size": 5, "ytick.major.size": 5, "axes.axisbelow": True, "hatch.linewidth": .8})
