@@ -17,6 +17,7 @@ def nums(text, place):
     o = []
     for l in text.replace("\x0b", " ").splitlines():
         if re.match(r"\s*\[\d+\]\s*\S", l): continue  # list of references
+        l = re.sub(r"^\s*\d+(?:\.\d+)+(?=\s+\D)", "", l)  # section number
         l = re.sub(r"(?<=\d)\s*[-–—~～至到]\s*(?=\d)", " – ", DROP.sub(lambda m: "□" * len(m[0]), l))
         for m in NUM.finditer(l):
             v = float(m[2].replace(",", "")); un = SAY.get(m[3], m[3] or ""); o.append((v, un, "▦" if "▦" in l else squash(l[:m.start()])[-6:], place, l[max(0, m.start() - 14):m.end() + 6].strip().replace("□", "").replace("▦", "")))
@@ -25,14 +26,15 @@ def deck(path):
     """per page: (number, [text blocks], text with table cells joined to their row and column names)"""
     P = []
     for i, s in enumerate(Presentation(path).slides, 1):
-        B = []; big = ("", 0)
+        B = []; big = []
         for sh, r, g in walk(s.shapes):
             if getattr(sh, "has_table", False) and sh.has_table:
                 R = [[c.text.replace("\n", " ") for c in x.cells] for x in sh.table.rows]; B += ["%s　%s：▦%s" % (x[0], R[0][j], c) if i0 and j else c for i0, x in enumerate(R) for j, c in enumerate(x)]  # ▦ marks a table cell
             elif sh.has_text_frame and sh.text_frame.text.strip():
                 B += [p.text for p in sh.text_frame.paragraphs if p.text.strip()]; z = max([q.font.size.pt for p in sh.text_frame.paragraphs for q in p.runs if q.font.size] or [0])
-                if z > big[1]: big = (sh.text_frame.text.strip(), z)
-        P.append((i, B, big[0]))
+                big.append((-z, len(big), sh.text_frame.text.strip()))
+            B += ["[图] " + d for d in sh._element.xpath("./p:nvPicPr/p:cNvPr/@descr") if d]
+        big = [q[2] for q in sorted(big)] or [""]; en = [q for q in big[1:] if len(re.findall("[A-Za-z]", q)) > 25 and not re.search(r"[\u4e00-\u9fff]", q)]; P.append((i, B, big[:1] + en[:1]))
     return P
 def sums(text, place):
     """differences that do not fit the two values given in the same sentence"""
@@ -74,8 +76,11 @@ def main(a):
     C = []
     for f in files:
         t = open(f, encoding="utf-8-sig").read(); C.append((os.path.basename(f), t, nums("\n".join("" if HEAD.match(l) and len(l) < 80 else re.sub(r"【[^】]*】", "", l) for l in t.splitlines()), os.path.basename(f))))
-    print("1 题目：" + title.replace("\n", " "))
-    for f, t, _ in C: print("    %s  %s" % ("一致" if squash(title) in squash(t) else "！不一致", f))
+    print("1 题目")
+    for q in title:
+        print("    " + q.replace("\n", " ")); [print("        %s  %s" % ("一致" if squash(q).lower() in squash(t).lower() else "！没有找到" if q is not title[0] else "！不一致", f)) for f, t, _ in C]
+    meta = Presentation(a[0]).core_properties.title or ""
+    if meta and squash(meta) != squash(title[0]): print("    ！文件属性里的标题是“%s”，和封面不同" % meta)
     print("2 时长和月份")
     for i, B, _ in P:
         d, r = spans("\n".join(B)); m = sorted({int(q[:-1]) for q in map(squash, B) if re.fullmatch(r"\d{1,2}月", q)}); bad = len(m) > 2 and [q for q in d if int(q[:-2]) >= 3 and int(q[:-2]) != len(m)]

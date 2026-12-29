@@ -21,7 +21,7 @@ def runs(s):
     return o
 def width(t, size, bold=False):
     """estimated width in px of the longest line"""
-    return max(sum(1.0 if ord(c) > 0x2E7F or c in "“”‘’…" else .7 if c.isupper() or c in "%—mw" else .27 if c in " .,:;il|'" else .5 for c in q) for q in re.sub(r"<[^>]+>", "", t).split("\n")) * size * (1.06 if bold or "<b>" in t else 1)
+    return max((1.06 if bold or "<b>" in l else 1) * sum(1.0 if ord(c) > 0x2E7F or c in "“”‘’…" else .7 if c.isupper() or c in "%—mw" else .27 if c in " .,:;il|'" else .5 for c in re.sub(r"<[^>]+>", "", l)) for l in t.split("\n")) * size
 class Slide:
     """One slide = a list of drawing operations. Later operations sit on top, so draw a white card first and its figure after it."""
     def __init__(s, id=""): s.id, s.ops, s.notes = id, [], ""
@@ -129,7 +129,7 @@ class Pptx:
     def draw(z, S, ops):
         """S: slide.shapes or group.shapes"""
         for k, a in ops: getattr(z, "_" + k)(S, a)
-    def _group(z, S, a): g = S.add_group_shape(); g.name = a["name"]; g._element.nvGrpSpPr.cNvPr.set("descr", a["name"]); z.draw(g.shapes, a["ops"])
+    def _group(z, S, a): g = S.add_group_shape(); g.name = a["name"]; g._element.nvGrpSpPr.cNvPr.set("descr", a.get("alt") or a["name"]); z.draw(g.shapes, a["ops"])
     def _box(z, S, a):
         R = [E(a[q]) for q in "xywh"]; title = getattr(S, "title", None) if a["tag"] == "h2" else None
         if title is not None and not title.has_text_frame: title = None

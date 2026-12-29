@@ -1,5 +1,7 @@
 """Change a few things in a deck the user has already edited, and leave every other byte alone.
-python3 edit_kit.py list deck.pptx 4          -> every object on page 4: id, position in px, font size, text
+python3 edit_kit.py list deck.pptx 4          -> every object on page 4: id, position in px, font size, text; * = one phrase in several pieces of the same format, often a sign of hand editing
+python3 edit_kit.py text deck.pptx            -> all text of all pages with picture descriptions, to read next to a report or speech
+python3 edit_kit.py media deck.pptx 4 img     -> saves the pictures of page 4 to the folder img, named by object id, for reuse
 python3 edit_kit.py diff old.pptx new.pptx    -> which pages and objects differ; everything not listed is byte-identical
 In a script:
     from edit_kit import *
@@ -21,10 +23,30 @@ def text_of(sh):
     if sh.shape_type == 6: return "[组合] " + " ".join(filter(None, (text_of(q) for q in sh.shapes)))
     return sh.text_frame.text if sh.has_text_frame else ""
 def sizes(sh): return sorted({int(v) / 100 for v in sh._element.xpath(".//a:rPr/@sz")})
+def mended(sh):
+    """a phrase split into runs with identical format: scripts write one run, typing in PowerPoint or WPS often leaves several"""
+    f = lambda r: [(c.tag, etree.tostring(c)) for c in (r.rPr if r.rPr is not None else [])] + [r.rPr.get(k) for k in ("sz", "b", "i", "baseline") if r.rPr is not None]
+    return any(f(a) == f(b) and (a.text or "").strip() and (b.text or "").strip() for p in sh._element.iter(qn("a:p")) for a, b in zip(p.findall(qn("a:r")), p.findall(qn("a:r"))[1:]) if a.getnext() is b)
+def flat(shapes):
+    for sh in shapes:
+        if sh.shape_type == 6:
+            for q in flat(sh.shapes): yield q
+        else: yield sh
+def alltext(path):
+    prs = Presentation(path); print("文件属性里的标题：%s；最后保存：%s %s" % (prs.core_properties.title or "无", prs.core_properties.modified, prs.core_properties.last_modified_by or ""))
+    for i, s in enumerate(prs.slides, 1):
+        print("\n--- 第%d页" % i)
+        for sh in flat(s.shapes):
+            d = sh._element.xpath(".//p:cNvPr/@descr"); t = text_of(sh).strip(); print(t.replace("\x0b", " ")) if t else d and d[0] and print("[图片] " + d[0])
+        if s.has_notes_slide and s.notes_slide.notes_text_frame and s.notes_slide.notes_text_frame.text.strip(): print("[备注] " + s.notes_slide.notes_text_frame.text)
+def media(path, n, out):
+    import os; os.makedirs(out, exist_ok=True)
+    for sh in flat(Presentation(path).slides[n - 1].shapes):
+        if sh._element.tag == qn("p:pic"): f = "%s/p%d_%d.%s" % (out, n, sh.shape_id, sh.image.ext); open(f, "wb").write(sh.image.blob); print(f, sh.image.size, "裁剪 左%.0f%% 右%.0f%% 上%.0f%% 下%.0f%%" % tuple(100 * v for v in (sh.crop_left, sh.crop_right, sh.crop_top, sh.crop_bottom)), (sh._element.xpath(".//p:cNvPr/@descr") or [""])[0][:60])
 def listing(path, n):
     prs = Presentation(path); u = prs.slide_width / 1920; s = prs.slides[n - 1]
     for sh in s.shapes:
-        z = sizes(sh); print("%4d  %-9s x%5.0f y%5.0f w%5.0f h%5.0f  %s  %s" % (sh.shape_id, str(sh.shape_type).split(" ")[0].split(".")[-1][:9], (sh.left or 0) / u, (sh.top or 0) / u, (sh.width or 0) / u, (sh.height or 0) / u, ("%g-%gpt" % (z[0], z[-1]) if len(z) > 1 else "%gpt" % z[0] if z else "").ljust(10), text_of(sh).replace("\n", " / ").replace("\x0b", " ")[:70]))
+        z = sizes(sh); print("%4d  %-9s x%5.0f y%5.0f w%5.0f h%5.0f  %s  %s" % (sh.shape_id, str(sh.shape_type).split(" ")[0].split(".")[-1][:9], (sh.left or 0) / u, (sh.top or 0) / u, (sh.width or 0) / u, (sh.height or 0) / u, ("%g-%gpt" % (z[0], z[-1]) if len(z) > 1 else "%gpt" % z[0] if z else "").ljust(10), ("* " if mended(sh) else "") + (text_of(sh) or "".join("[图片] " + d for d in sh._element.xpath("./p:nvPicPr/p:cNvPr/@descr"))).replace("\n", " / ").replace("\x0b", " ")[:70]))
 class Edit:
     def __init__(z, path, imgdir="img"):
         z.path, z.prs = path, Presentation(path); UNIT[0] = z.prs.slide_width / 1920; z.P = Pptx(imgdir, z.prs); z.pg = pages(z.prs); z.before = {n: (s.part.blob, s.part.rels.xml) for _, s, n in z.pg}
@@ -90,7 +112,8 @@ def diff(old, new):
     print("内部文件 %d 个：相同 %d，改动 %d，新增 %d，删除 %d" % (len(A), len(A & B) - len(ch), len(ch), len(B - A), len(A - B)))
     if len(P) != len(Q): print("页数不同：%d → %d" % (len(P), len(Q)))
     for (i, s, n), (_, t, m) in zip(P, Q):
-        if n == m and n not in ch and relname(n) not in ch: continue
+        near = {str(r.target_part.partname)[1:] for r in t.part.rels.values() if not r.is_external} | {str(r.target_part.partname)[1:] for r in t.slide_layout.part.rels.values() if not r.is_external}
+        if n == m and not ({n, relname(n)} | near) & set(ch): continue  # same page file and same pictures, notes, layout, master
         out.append(i); u, v = {}, {}
         for d, sl in ((u, s), (v, t)): [d.setdefault(q.shape_id, (text_of(q).replace("\n", " "), etree.tostring(q._element), str(q.shape_type))) for q in sl.shapes]
         same = [k for k in u if k in v and u[k][2] == v[k][2]]; name = lambda k, d: "%d“%s”" % (k, d[k][0][:16] or "无文字"); some = lambda L, d: "、".join(name(k, d) for k in L[:6]) + ("等 %d 个" % len(L) if len(L) > 6 else "")
@@ -100,5 +123,7 @@ def diff(old, new):
     print("一个字节都没变的页：" + ("、".join(map(str, rest)) or "无") + ("；其他改动的文件：" + "、".join(other) if other else "")); return out
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "list": listing(sys.argv[2], int(sys.argv[3]))
+    elif len(sys.argv) == 3 and sys.argv[1] == "text": alltext(sys.argv[2])
+    elif len(sys.argv) == 5 and sys.argv[1] == "media": media(sys.argv[2], int(sys.argv[3]), sys.argv[4])
     elif len(sys.argv) == 4 and sys.argv[1] == "diff": diff(sys.argv[2], sys.argv[3])
     else: print(__doc__)
